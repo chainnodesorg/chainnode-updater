@@ -39,7 +39,87 @@ done
 
 # base packages
 apt-get update -y
-apt-get install -y net-tools iputils-ping make jq mc curl ca-certificates git rsync gnupg
+apt-get install -y net-tools iputils-ping make jq mc curl ca-certificates git rsync gnupg nvme-cli
+
+# NVMe low-power (same as c). The KINGSTON 4 TB draws more than the OPi5+ can feed at
+# the default power state (vany 2026-10-12). set-feature is forgotten across power
+# cycles, so an early oneshot re-applies it every boot; APST is turned off on the
+# cmdline or the kernel walks the drive back up. Non-fatal: warn and continue.
+# set-feature takes the controller (/dev/nvme0), not the namespace in NVME_DEV.
+NVME_CTRL=${NVME_DEV%n*}
+if [ ! -e "$NVME_CTRL" ]; then
+    echo "WARN: NVMe controller $NVME_CTRL absent — skipping low-power"
+else
+    # -f 2 is the Power Management feature id; --value is the state we hold.
+    cat >/etc/systemd/system/nvme-power.service <<UNIT
+[Unit]
+Description=NVMe power state ${NVME_POWER_STATE} (limit power draw)
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nvme set-feature ${NVME_CTRL} -f 2 --value=${NVME_POWER_STATE}
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target
+UNIT
+    systemctl daemon-reload || echo "WARN: systemctl daemon-reload failed"
+    systemctl enable --now nvme-power.service || echo "WARN: nvme-power.service failed to start"
+    # Current value is a hex dword; the power state is its low 5 bits.
+    feat=$(nvme get-feature "$NVME_CTRL" -f 2 2>&1) || true
+    hex=$(printf '%s\n' "$feat" | sed -n 's/.*Current value:[[:space:]]*\(0x\)\{0,1\}\([0-9a-fA-F][0-9a-fA-F]*\).*/\2/p')
+    hex=${hex%%$'\n'*}
+    if [ -n "$hex" ]; then
+        ps=$((16#$hex & 31))
+        if [ "$ps" = "$NVME_POWER_STATE" ]; then
+            echo "NVMe power state PS${ps} (feature 0x${hex})"
+        else
+            echo "WARN: NVMe power state PS${ps}, wanted PS${NVME_POWER_STATE} (feature 0x${hex})"
+        fi
+    else
+        echo "WARN: could not read NVMe power state (wanted PS${NVME_POWER_STATE})"
+        [ -n "$feat" ] && echo "$feat"
+    fi
+
+    # APST off. boot.cmd splices extraargs into bootargs; a retry must not duplicate
+    # the arg or clobber the pre-edit armbianEnv.txt with a second backup.
+    envf=/boot/armbianEnv.txt
+    if [ ! -f "$envf" ]; then
+        echo "WARN: $envf missing — $NVME_KERNEL_ARGS not set"
+    elif grep -qF "$NVME_KERNEL_ARGS" "$envf"; then
+        echo "$NVME_KERNEL_ARGS already in $envf"
+    elif [ ! -f "${envf}.lido-bak" ] && ! cp -a "$envf" "${envf}.lido-bak"; then
+        # Don't edit the only copy. A retry can back up and edit once cp works.
+        echo "WARN: could not back up $envf — leaving it unchanged"
+    else
+        tmp=$(mktemp) || tmp=
+        if [ -z "$tmp" ]; then
+            echo "WARN: could not update $envf"
+        else
+            extra_done=
+            while IFS= read -r line || [ -n "$line" ]; do
+                if [ -z "$extra_done" ] && [ "${line#extraargs=}" != "$line" ]; then
+                    printf 'extraargs=%s %s\n' "${line#extraargs=}" "$NVME_KERNEL_ARGS"
+                    extra_done=1
+                else
+                    printf '%s\n' "$line"
+                fi
+            done <"$envf" >"$tmp"
+            if [ -z "$extra_done" ]; then
+                printf 'extraargs=%s\n' "$NVME_KERNEL_ARGS" >>"$tmp"
+            fi
+            if cat "$tmp" >"$envf"; then
+                echo "added $NVME_KERNEL_ARGS to $envf — takes effect next boot"
+            else
+                echo "WARN: could not update $envf"
+            fi
+            rm -f "$tmp"
+        fi
+    fi
+fi
 
 # Docker from the official repo, pinned to `c`'s versions where possible.
 install -m0755 -d /etc/apt/keyrings

@@ -1,5 +1,8 @@
 # TODO — lido
 
+## 2026-12-07 — NVMe low-power (same as c)
+- [x] Stage2 holds the NVMe in PS2 (`nvme-power.service`; the drive forgets set-feature across power cycles) and adds `nvme_core.default_ps_max_latency_us=0` (APST off) to `armbianEnv.txt`. The 4 TB draws too much for the OPi5+ (vany 2026-10-12).
+
 ## RELEASE BLOCKERS (must clear before shipping the fleet)
 - [ ] **Remove all seeded SSH keys from the boards.** Vany allowed c's pubkey in
       `~/.ssh/authorized_keys` on TEST boards during dev (2026-07-01) for reliable access.

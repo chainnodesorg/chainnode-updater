@@ -83,3 +83,4 @@ per the eth-docker docs. Chain data lives on the big NVMe volume at **`/mnt/bloc
 - Big chain-data volume at **`/mnt/blockchain`**.
 - Both wired ports on DHCP; Wi‑Fi radio on but not connected; sshd on.
 - Logs are size-capped (Docker + journald) so they can't fill the disk.
+- NVMe kept in low-power state (PS2, APST off), same as c.

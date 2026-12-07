@@ -1,5 +1,8 @@
 # MEMO — lido (dev memory)
 
+## 2026-12-07 — NVMe low-power on every board
+The 4 TB draws too much for the OPi5+ (vany 2026-10-12). Stage2 now matches `c`: `nvme-power.service` sets PS2 every boot (set-feature is forgotten across power cycles) and `armbianEnv.txt` `extraargs` gets `nvme_core.default_ps_max_latency_us=0` (APST off, next boot).
+
 ## STATUS 2026-07-02 — RELEASE CANDIDATE
 Golden flow **validated on a fresh OPi5+**: card in microSD slot → stage1 (GPT NVMe install
 + **vendor** `factory_spi.img` flashcp to /dev/mtd0, always-write) → power off → remove card
