@@ -31,8 +31,9 @@ a big NVMe volume reserved for chain data; ready for the operator to configure.
 | Base OS | Latest stable **Armbian Orange Pi 5 Plus** (trixie, vendor kernel), via `make` |
 | Boot target | NVMe; the **OrangePi vendor** u-boot (`factory_spi.img`) written to **SPI flash** via `flashcp` on the char device `/dev/mtd0` (never `dd` to cached `mtdblock0`, never the **Armbian** u-boot — it bricks these boards). Card only for the one-time install. |
 | NVMe layout | Single span **ext4** root over the full 4 TB |
+| NVMe power | NVMe kept in low-power state (PS2, APST off), same as c. The drive forgets set-feature across power cycles, so stage2 installs an early oneshot and adds `nvme_core.default_ps_max_latency_us=0` to `armbianEnv.txt` `extraargs`. |
 | Docker | Exact versions from `c` (docker-ce 5:29.5.3, containerd.io 2.2.4, buildx 0.34.1, compose-plugin 5.1.4, trixie) from Docker's apt repo |
-| Extra pkgs | net-tools (+ net utils), make/gmake, jq, mc |
+| Extra pkgs | net-tools (+ net utils), make/gmake, jq, mc, nvme-cli |
 | Node stack | eth-docker (**latest**, unpinned) **installed only** — `./ethd install` done; **no** client choice, `.env`, or `ethd up`. Operator configures later. |
 | Node config | **None baked.** Box is CSM-capable; operator runs `ethd config` to pick clients/CSM/MEV/keys. (Reference values in research doc.) |
 | Blockchain volume | **One big dedicated volume on NVMe** for chain data; eth-docker data dir points here |
